@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discgolfi ketta lend</title>
+<meta name="description" content="Interaktiivne discgolfi ketta lennu simulaator: muuda speed, glide, turn ja fade numbreid ning vaata lennuteed.">
+<style>
+  :root {
+    --bg: #f7f7f4;
+    --panel: #ffffff;
+    --fg: #1d1d1b;
+    --muted: #666660;
+    --grid: #e2e2dc;
+    --border: #d4d4cc;
+    --accent: #1f77b4;
+    --ground: #8b5a2b;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #151514;
+      --panel: #1f1f1d;
+      --fg: #ecece6;
+      --muted: #a2a29a;
+      --grid: #34342f;
+      --border: #3e3e38;
+      --accent: #5aa9e6;
+      --ground: #b8864f;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #151514; --panel: #1f1f1d; --fg: #ecece6; --muted: #a2a29a;
+    --grid: #34342f; --border: #3e3e38; --accent: #5aa9e6; --ground: #b8864f;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .lead { margin: 0 0 18px; color: var(--muted); }
+  .tulemus { text-align: center; margin: 8px 0 14px; }
+  #pealkiri { font-size: 1.5rem; font-weight: 700; }
+  #detail { color: var(--muted); font-size: 0.95rem; }
+  .plots { display: grid; grid-template-columns: 1fr 1.6fr; gap: 14px; }
+  .plots figure {
+    margin: 0; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 6px;
+  }
+  canvas { display: block; width: 100%; }
+  #top { aspect-ratio: 4 / 5; }
+  #side { aspect-ratio: 8 / 5; }
+  .panel {
+    margin-top: 14px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+  }
+  .panel h2 { font-size: 1rem; margin: 0 0 10px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  button {
+    font: inherit; color: var(--fg); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.aktiivne { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .sliderid { max-width: 640px; }
+  .rida { display: grid; grid-template-columns: 130px 1fr 52px; align-items: center; gap: 10px; padding: 5px 0; }
+  .rida label { font-size: 0.95rem; }
+  .rida output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .tegevused { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+  .kasi { display: inline-flex; gap: 14px; margin-right: 12px; }
+  .kasi label { cursor: pointer; }
+  .markus { margin-top: 18px; color: var(--muted); font-size: 0.9rem; }
+  @media (max-width: 820px) {
+    .plots { grid-template-columns: 1fr; }
+    .rida { grid-template-columns: 110px 1fr 48px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Discgolfi ketta lend</h1>
+  <p class="lead">Muuda ketta lennunumbreid ja vaata, kuidas lennutee muutub. Arvutus põhineb lihtsustatud füüsikamudelil (raskusjõud, õhutakistus, tõstejõud).</p>
+
+  <section class="tulemus" aria-live="polite">
+    <div id="pealkiri"></div>
+    <div id="detail"></div>
+  </section>
+
+  <section class="plots">
+    <figure><canvas id="top" role="img" aria-label="Ketta lennutee ülalvaates"></canvas></figure>
+    <figure><canvas id="side" role="img" aria-label="Ketta lennutee külgvaates"></canvas></figure>
+  </section>
+
+  <section class="panel">
+    <h2>Ketas</h2>
+    <div class="presets" id="presets"></div>
+
+    <h2>Ketta omadused</h2>
+    <div id="grp-ketas" class="sliderid"></div>
+
+    <div class="tegevused">
+      <span class="kasi" role="radiogroup" aria-label="Heitekäsi">
+        <label><input type="radio" name="kasi" value="Parem" checked> Paremakäeline</label>
+        <label><input type="radio" name="kasi" value="Vasak"> Vasakukäeline</label>
+      </span>
+      <button id="lisa" type="button">Salvesta joon</button>
+      <button id="tyhi" type="button">Tühjenda</button>
+      <button id="png" type="button">Salvesta PNG</button>
+    </div>
+  </section>
+
+  <p class="markus">
+    Lennunumbrid on tootjate subjektiivsed hinnangud, mitte füüsikalised suurused. Mudeli koefitsiendid ja
+    turn’i ning fade’i mehhanism on lihtsustatud hinnangud, mis on häälestatud usutava tulemuse saamiseks,
+    mitte mõõdetud andmed. Ketta pöörlemist mudelis ei ole.
+  </p>
+</main>
+
+<script>
+// ==== SIM START =====================================================
+// Füüsikamudel (portitud Pythoni mooduloidest fysika.py ja kettad.py).
+// Koordinaadid: x = edasi, y = üles, z = paremale.
+const G = 9.81, RHO = 1.225, MASS = 0.175, AREA = 0.0355;
+const CLA = 1.6, CDA = 2.7, ALPHA0 = -4 * Math.PI / 180, CL_MAX = 0.8;
+const K_TURN = 0.08, K_FADE = 0.09;
+const TURN_F0 = 0.40, TURN_F1 = 0.90, FADE_F0 = 0.90, FADE_F1 = 0.45;
+const V_ALUS = 21.0, V_SPEEDI = 0.9;
+const CL_ALUS = 0.03, CL_GLIDE = 0.016;
+const CD_ALUS = 0.065, CD_SPEEDI = -0.0025;
+const LOFT = 5.0;   // algnurk (kraadid), kindel
+const H0 = 1.5;
+
+function sujuv(x) {
+  x = Math.min(Math.max(x, 0), 1);
+  return x * x * (3 - 2 * x);
+}
+
+// Ketta kallutus (rad): + vasakule, - paremale
+function kallutus(v, p) {
+  const f = v / p.v0;
+  const wHi = sujuv((f - TURN_F0) / (TURN_F1 - TURN_F0));
+  const wLo = sujuv((FADE_F0 - f) / (FADE_F0 - FADE_F1));
+  return K_TURN * p.turn * wHi + K_FADE * p.fade * wLo;
+}
+
+function tuletised(s, p, theta) {
+  const vx = s[3], vy = s[4], vz = s[5];
+  const rx = vx, ry = vy, rz = vz;
+  const v = Math.sqrt(rx * rx + ry * ry + rz * rz);
+  if (v < 1e-6) return [vx, vy, vz, 0, -G, 0];
+
+  const vh = Math.hypot(rx, rz);
+  const alpha = theta - Math.atan2(ry, vh);                      // ründenurk
+  const CL = Math.min(p.cl0 + CLA * alpha, CL_MAX);
+  const d = alpha - ALPHA0;
+  const CD = p.cd0 + CDA * d * d;
+  const q = 0.5 * RHO * v * v * AREA;
+
+  const vxh = rx / v, vyh = ry / v, vzh = rz / v;                // liikumise suund
+  let hx = 1, hz = 0;
+  if (vh > 1e-6) { hx = rx / vh; hz = rz / vh; }
+  const px = -hz, pz = hx;                                       // parem (risti edasisuunaga)
+
+  let ux = -vyh * vxh, uy = 1 - vyh * vyh, uz = -vyh * vzh;      // üles, risti kiirusega
+  const un = Math.sqrt(ux * ux + uy * uy + uz * uz);
+  ux /= un; uy /= un; uz /= un;
+
+  const phi = kallutus(v, p);
+  const c = Math.cos(phi), sn = Math.sin(phi);
+  const lx = c * ux - sn * px, ly = c * uy, lz = c * uz - sn * pz;   // tõste suund
+
+  const ax = (q * CL * lx - q * CD * vxh) / MASS;
+  const ay = (q * CL * ly - q * CD * vyh) / MASS - G;
+  const az = (q * CL * lz - q * CD * vzh) / MASS;
+  return [vx, vy, vz, ax, ay, az];
+}
+
+// Lahendab lennu Runge-Kutta 4 meetodil kuni maandumiseni.
+function lenda(p) {
+  const g0 = LOFT * Math.PI / 180;
+  const theta = g0;
+  let s = [0, H0, 0, p.v0 * Math.cos(g0), p.v0 * Math.sin(g0), 0];
+  const dt = 0.005;
+  const x = [0], y = [H0], z = [0];
+  let t = 0;
+  const lisa = (a, b, h) => a.map((v, i) => v + h * b[i]);
+
+  while (t < 15) {
+    const k1 = tuletised(s, p, theta);
+    const k2 = tuletised(lisa(s, k1, dt / 2), p, theta);
+    const k3 = tuletised(lisa(s, k2, dt / 2), p, theta);
+    const k4 = tuletised(lisa(s, k3, dt), p, theta);
+    const n = s.map((v, i) => v + dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+    t += dt;
+    if (n[1] < 0) {                                 // maandumine: interpoleeri y = 0 peale
+      const fr = s[1] / (s[1] - n[1]);
+      x.push(s[0] + fr * (n[0] - s[0]));
+      y.push(0);
+      z.push(s[2] + fr * (n[2] - s[2]));
+      t = t - dt + fr * dt;
+      break;
+    }
+    s = n;
+    x.push(s[0]); y.push(s[1]); z.push(s[2]);
+  }
+  return { x, y, z, aeg: t };
+}
+
+// Ketta lennunumbrid -> tulemus
+function simuleeri(a) {
+  const vasak = a.kasi === 'Vasak';
+  const p = {
+    v0: V_ALUS + V_SPEEDI * a.speed,
+    cl0: CL_ALUS + CL_GLIDE * a.glide,
+    cd0: CD_ALUS + CD_SPEEDI * a.speed,
+    turn: a.turn,
+    fade: a.fade,
+  };
+  const r = lenda(p);
+  let zMax = 0;
+  for (const v of r.z) if (v > zMax) zMax = v;
+  const zLopp = r.z[r.z.length - 1];
+  const m = vasak ? -1 : 1;
+  return {
+    x: r.x,
+    y: r.y,
+    z: r.z.map(v => m * v),
+    kaugus: r.x[r.x.length - 1],
+    kylgLopp: m * zLopp,
+    turnM: zMax,                    // kõrvalekalle turn’i suunas
+    fadeM: zMax - zLopp,            // tagasitulek fade’i suunas
+    aeg: r.aeg,
+    maxKorgus: Math.max(...r.y),
+  };
+}
+// ==== SIM END =======================================================
+
+// ---------- Kasutajaliides ----------
+const KETTAD = [
+  { nimi: 'Putter', speed: 2, glide: 3, turn: 0, fade: 1 },
+  { nimi: 'Midrange', speed: 5, glide: 5, turn: -1, fade: 1 },
+  { nimi: 'Fairway', speed: 7, glide: 5, turn: -1, fade: 2 },
+  { nimi: 'Driver', speed: 12, glide: 5, turn: -1, fade: 3 },
+  { nimi: 'Understable', speed: 10, glide: 5, turn: -3, fade: 1 },
+  { nimi: 'Overstable', speed: 11, glide: 5, turn: 0, fade: 4 },
+];
+const SLIDERID = [
+  { id: 'speed', silt: 'Speed', min: 1, max: 15, step: 0.5, val: 12, grp: 'ketas' },
+  { id: 'glide', silt: 'Glide', min: 1, max: 7, step: 0.5, val: 5, grp: 'ketas' },
+  { id: 'turn', silt: 'Turn', min: -5, max: 1, step: 0.5, val: -1, grp: 'ketas' },
+  { id: 'fade', silt: 'Fade', min: 0, max: 5, step: 0.5, val: 3, grp: 'ketas' },
+];
+const VARVID = ['#d9534f', '#f0ad4e', '#2ca02c', '#9467bd', '#17becf', '#e377c2', '#8c564b', '#7f7f7f'];
+
+const sisend = {};
+const valjund = {};
+let salvestatud = [];
+let aktiivnePreset = 3;
+
+const fmt = (v, n = 1) => v.toFixed(n).replace('.', ',');
+const g = id => document.getElementById(id);
+
+function ehita() {
+  for (const s of SLIDERID) {
+    const rida = document.createElement('div');
+    rida.className = 'rida';
+    const lab = document.createElement('label');
+    lab.htmlFor = 'in-' + s.id;
+    lab.textContent = s.silt;
+    const inp = document.createElement('input');
+    inp.type = 'range'; inp.id = 'in-' + s.id;
+    inp.min = s.min; inp.max = s.max; inp.step = s.step; inp.value = s.val;
+    const out = document.createElement('output');
+    out.htmlFor = inp.id;
+    rida.append(lab, inp, out);
+    g('grp-' + s.grp).append(rida);
+    sisend[s.id] = inp; valjund[s.id] = out;
+    inp.addEventListener('input', () => { uuenda(); });
+  }
+  KETTAD.forEach((k, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `${k.nimi} ${k.speed}/${k.glide}/${k.turn}/${k.fade}`;
+    b.addEventListener('click', () => valiKetas(i));
+    g('presets').append(b);
+  });
+  document.querySelectorAll('input[name="kasi"]').forEach(r => r.addEventListener('change', uuenda));
+  g('lisa').addEventListener('click', salvestaJoon);
+  g('tyhi').addEventListener('click', tyhjenda);
+  g('png').addEventListener('click', salvestaPng);
+  window.addEventListener('resize', joonista);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', joonista);
+  valiKetas(aktiivnePreset);
+}
+
+function valiKetas(i) {
+  aktiivnePreset = i;
+  const k = KETTAD[i];
+  for (const id of ['speed', 'glide', 'turn', 'fade']) sisend[id].value = k[id];
+  uuenda();
+}
+
+function seaded() {
+  const a = {};
+  for (const s of SLIDERID) a[s.id] = parseFloat(sisend[s.id].value);
+  a.kasi = document.querySelector('input[name="kasi"]:checked').value;
+  return a;
+}
+
+function silt(a) {
+  return `${a.speed}/${a.glide}/${a.turn}/${a.fade}`.replace(/\./g, ',');
+}
+
+let viimane = null;
+
+function uuenda() {
+  const a = seaded();
+  for (const s of SLIDERID) valjund[s.id].textContent = String(a[s.id]).replace('.', ',');
+  document.querySelectorAll('#presets button').forEach((b, i) => {
+    const k = KETTAD[i];
+    b.classList.toggle('aktiivne',
+      k.speed === a.speed && k.glide === a.glide && k.turn === a.turn && k.fade === a.fade);
+  });
+  const r = simuleeri(a);
+  viimane = { a, r };
+  const turnPool = a.kasi === 'Vasak' ? 'vasakule' : 'paremale';
+  const lopuPool = r.kylgLopp > 0 ? 'paremale' : 'vasakule';
+  g('pealkiri').textContent = `${silt(a)}  ·  ${Math.round(r.kaugus)} m`;
+  g('detail').textContent =
+    `Lõpp ${fmt(Math.abs(r.kylgLopp))} m ${lopuPool}  |  max ${fmt(r.turnM)} m ${turnPool} (turn)  |  ` +
+    `tagasitulek ${fmt(r.fadeM)} m (fade)  |  õhus ${fmt(r.aeg)} s  |  tipp ${fmt(r.maxKorgus)} m`;
+  joonista();
+}
+
+function salvestaJoon() {
+  if (!viimane) return;
+  if (salvestatud.length >= VARVID.length) salvestatud.shift();
+  const { a, r } = viimane;
+  const kasutatud = new Set(salvestatud.map(s => s.varv));
+  const varv = VARVID.find(c => !kasutatud.has(c)) || VARVID[0];
+  salvestatud.push({ silt: `${silt(a)} (${Math.round(r.kaugus)} m)`, x: r.x, y: r.y, z: r.z, varv });
+  joonista();
+}
+
+function tyhjenda() {
+  salvestatud = [];
+  joonista();
+}
+
+function salvestaPng() {
+  // Paneb mõlemad joonised kõrvuti ühele pildile
+  const a = g('top'), b = g('side');
+  const h = Math.max(a.height, b.height);
+  const c = document.createElement('canvas');
+  c.width = a.width + b.width; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--panel').trim();
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(a, 0, 0);
+  ctx.drawImage(b, a.width, 0);
+  const l = document.createElement('a');
+  l.download = 'discgolf_lend.png';
+  l.href = c.toDataURL('image/png');
+  l.click();
+}
+
+// ---------- Joonistamine ----------
+function ilusadTikid(a, b, n) {
+  const raw = (b - a) / n;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const norm = raw / mag;
+  const samm = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+  const tikid = [];
+  for (let v = Math.ceil(a / samm - 1e-9) * samm; v <= b + 1e-9; v += samm) tikid.push(Math.round(v * 1e6) / 1e6);
+  return tikid;
+}
+
+function valmista(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const r = canvas.getBoundingClientRect();
+  canvas.width = Math.max(1, Math.round(r.width * dpr));
+  canvas.height = Math.max(1, Math.round(r.height * dpr));
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: r.width, h: r.height };
+}
+
+function joonistaGraafik(canvas, vaade, jooned, opt) {
+  const { ctx, w, h } = valmista(canvas);
+  const css = getComputedStyle(document.documentElement);
+  const fg = css.getPropertyValue('--fg').trim();
+  const muted = css.getPropertyValue('--muted').trim();
+  const grid = css.getPropertyValue('--grid').trim();
+  const accent = css.getPropertyValue('--accent').trim();
+  const ground = css.getPropertyValue('--ground').trim();
+
+  const m = { l: 50, r: 14, t: 30, b: 42 };
+  const pw = w - m.l - m.r, ph = h - m.t - m.b;
+  const X = x => m.l + (x - vaade.x0) / (vaade.x1 - vaade.x0) * pw;
+  const Y = y => m.t + ph - (y - vaade.y0) / (vaade.y1 - vaade.y0) * ph;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = '12px system-ui, sans-serif';
+
+  // ruudustik ja skaala
+  ctx.strokeStyle = grid; ctx.lineWidth = 1; ctx.fillStyle = muted;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const v of ilusadTikid(vaade.x0, vaade.x1, Math.max(3, Math.floor(pw / 70)))) {
+    ctx.beginPath(); ctx.moveTo(X(v), m.t); ctx.lineTo(X(v), m.t + ph); ctx.stroke();
+    ctx.fillText(String(v), X(v), m.t + ph + 5);
+  }
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (const v of ilusadTikid(vaade.y0, vaade.y1, Math.max(3, Math.floor(ph / 45)))) {
+    ctx.beginPath(); ctx.moveTo(m.l, Y(v)); ctx.lineTo(m.l + pw, Y(v)); ctx.stroke();
+    ctx.fillText(String(v), m.l - 6, Y(v));
+  }
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(m.l, m.t, pw, ph); ctx.clip();
+  if (opt.keskjoon) {
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = muted; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(0), m.t); ctx.lineTo(X(0), m.t + ph); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (opt.maa) {
+    ctx.strokeStyle = ground; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(m.l, Y(0)); ctx.lineTo(m.l + pw, Y(0)); ctx.stroke();
+  }
+  ctx.lineJoin = 'round';
+  for (const j of jooned) {
+    ctx.strokeStyle = j.varv || accent;
+    ctx.lineWidth = j.paks ? 3 : 1.8;
+    ctx.globalAlpha = j.paks ? 1 : 0.8;
+    ctx.beginPath();
+    j.xs.forEach((x, i) => { const px = X(x), py = Y(j.ys[i]); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (j.paks) {
+      const n = j.xs.length - 1;
+      ctx.fillStyle = '#d9534f';
+      ctx.beginPath(); ctx.arc(X(j.xs[n]), Y(j.ys[n]), 5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (opt.start) {
+    ctx.fillStyle = fg;
+    ctx.fillRect(X(0) - 4, Y(0) - 4, 8, 8);
+  }
+  ctx.restore();
+
+  // legend (salvestatud jooned)
+  if (opt.legend && opt.legend.length) {
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    opt.legend.forEach((l, i) => {
+      const y = m.t + 14 + i * 17;
+      const tw = ctx.measureText(l.silt).width;
+      const x0 = m.l + pw - tw - 34;
+      ctx.strokeStyle = l.varv; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + 18, y); ctx.stroke();
+      ctx.fillStyle = fg; ctx.fillText(l.silt, x0 + 24, y);
+    });
+  }
+
+  // raam, pealkiri, telgede nimed
+  ctx.strokeStyle = muted; ctx.lineWidth = 1;
+  ctx.strokeRect(m.l + 0.5, m.t + 0.5, pw, ph);
+  ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.fillText(opt.pealkiri, m.l + pw / 2, 19);
+  ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = muted;
+  ctx.fillText(opt.xNimi, m.l + pw / 2, h - 6);
+  ctx.save();
+  ctx.translate(13, m.t + ph / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText(opt.yNimi, 0, 0);
+  ctx.restore();
+}
+
+function joonista() {
+  if (!viimane) return;
+  const r = viimane.r;
+  const koik = [r, ...salvestatud];
+  const pikkus = Math.max(60, Math.ceil(Math.max(...koik.map(k => k.x[k.x.length - 1])) * 1.1 / 10) * 10);
+  const kyljed = Math.max(15, Math.ceil(Math.max(...koik.map(k => Math.max(...k.z.map(Math.abs)))) * 1.3 / 5) * 5);
+  const korgus = Math.max(5, Math.ceil(Math.max(...koik.map(k => Math.max(...k.y))) * 1.3));
+
+  joonistaGraafik(g('top'),
+    { x0: -kyljed, x1: kyljed, y0: 0, y1: pikkus },
+    [...salvestatud.map(s => ({ xs: s.z, ys: s.x, varv: s.varv })), { xs: r.z, ys: r.x, paks: true }],
+    { pealkiri: 'Ülalvaade', xNimi: 'Külgsuund (m)   vasak ‹ › parem', yNimi: 'Edasi (m)', keskjoon: true, start: true });
+
+  joonistaGraafik(g('side'),
+    { x0: 0, x1: pikkus, y0: 0, y1: korgus },
+    [...salvestatud.map(s => ({ xs: s.x, ys: s.y, varv: s.varv })), { xs: r.x, ys: r.y, paks: true }],
+    { pealkiri: 'Külgvaade', xNimi: 'Edasi (m)', yNimi: 'Kõrgus (m)', maa: true, legend: salvestatud });
+}
+
+ehita();
+</script>
+</body>
+</html>
